@@ -393,11 +393,11 @@ function renderQCard(q, rec, isWrong){
             <button class="m3" onclick="markMastery(${qid},4)">不认识</button>
           </div>
         </div>
-        <div class="nav-big">
-          <button class="btn btn-outline" onclick="prevQ()">← 上一题</button>
-          <button class="btn btn-primary" onclick="nextQ()">下一题 →</button>
-        </div>
       </div>
+    </div>
+    <div class="nav-big">
+      <button class="btn btn-outline" onclick="prevQ()">← 上一题</button>
+      <button class="btn btn-primary" onclick="nextQ()">下一题 →</button>
     </div>
   </div>
   <div style="text-align:center;color:var(--muted);font-size:13px;margin-bottom:16px">第 ${practiceIdx+1} / ${currentPractice.length} 题</div>`;
