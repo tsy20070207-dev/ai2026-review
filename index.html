@@ -112,10 +112,6 @@ textarea{width:100%;min-height:120px;border:1px solid var(--border);border-radiu
 .wrong-item .why{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .wrong-item .why button{padding:4px 10px;border-radius:14px;border:1px solid var(--border);background:#fff;font-size:12px;cursor:pointer}
 .wrong-item .why button.on{background:var(--red);color:#fff;border-color:var(--red)}
-.wrong-chapter-head{cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:8px;transition:background .12s}
-.wrong-chapter-head:hover{background:var(--bg-soft, #f7fafc)}
-.wrong-chapter-body{padding:4px 0 12px}
-.fold-arrow{display:inline-block;width:16px;text-align:center;color:var(--muted);transition:transform .15s}
 .note-input{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px;margin-top:6px}
 /* 进度条 */
 .progress{height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin:6px 0}
@@ -182,6 +178,7 @@ const CHAPTERS = DATA.meta.chapters || [];
 // 学习记录：{ [qid]: {level:1-4, wrong:0, wrongCount:0, lastReview:'', nextReview:'', note:'', why:'', history:[]} }
 let store = loadStore();
 let currentFilter = { mod:'all', type:'all', keyword:'' };
+let wrongFilter = { zhang:'all', cat:'all' };  // 错题本筛选状态
 let currentPractice = [];  // 当前练习队列（题目id）
 let practiceIdx = 0;
 
@@ -508,6 +505,7 @@ function wrongIdsByCategory(cat, zhang){
 }
 function startWrongPractice(cat, zhang){
   if(zhang) zhang = decodeURIComponent(zhang);
+  if(zhang==='all') zhang = '';  // 'all' 表示不筛章节
   const ids = wrongIdsByCategory(cat, zhang);
   if(ids.length===0){ toast('该组暂无错题'); return; }
   currentPractice = ids.slice().sort(()=>Math.random()-0.5);
@@ -516,97 +514,96 @@ function startWrongPractice(cat, zhang){
 }
 function renderWrong(app){
   const allWrong = Object.keys(store.records).filter(k=>store.records[k].wrongCount>0).map(Number);
+  const wf = wrongFilter;
+
+  // 有错题的章节列表（按 CHAPTERS 顺序，兜底取实际出现的）
+  const chapters = CHAPTERS.length ? CHAPTERS : [...new Set(allWrong.map(id=>{const q=QUESTIONS.find(x=>x.id===id);return q?q.z:'';}).filter(Boolean))];
+  const zhangOpts = chapters.filter(z=>allWrong.some(id=>{const q=QUESTIONS.find(x=>x.id===id);return q && q.z===z;}));
+
+  // 筛选栏：章节下拉 + 分类下拉
+  const bar = `
+    <div class="card">
+      <h2>错题本</h2>
+      <div class="filter">
+        <select id="wZhang" onchange="wrongFilter.zhang=this.value;renderPage('wrong')">
+          <option value="all">全部章节</option>
+          ${zhangOpts.map(z=>`<option value="${esc(z)}" ${wf.zhang===z?'selected':''}>${esc(z)}</option>`).join('')}
+        </select>
+        <select id="wCat" onchange="wrongFilter.cat=this.value;renderPage('wrong')">
+          <option value="all">全部（还不会 + 已会）</option>
+          <option value="hard" ${wf.cat==='hard'?'selected':''}>还不会</option>
+          <option value="done" ${wf.cat==='done'?'selected':''}>已会</option>
+        </select>
+        <span style="font-size:13px;color:var(--muted)" id="wCount"></span>
+      </div>
+    </div>`;
 
   if(allWrong.length===0){
-    app.innerHTML = `<div class="card"><h2>错题本</h2><div class="empty">暂无错题。答错的题会自动进入这里。</div>`;
+    app.innerHTML = bar + `<div class="card"><div class="empty">暂无错题。答错的题会自动进入这里。</div></div>`;
     return;
   }
 
-  app.innerHTML = `<div class="card"><h2>错题本</h2>
-    <div style="font-size:13px;color:var(--muted)">按<b>章节</b>归类，点章节展开查看该章错题；每章再分「还不会 / 已会」，题目点一下才显示答案。</div>`;
-
-  // 按章节分组（按 CHAPTERS 顺序）
-  const chapters = CHAPTERS.length ? CHAPTERS : [...new Set(allWrong.map(id=>{const q=QUESTIONS.find(x=>x.id===id);return q?q.z:'';}).filter(Boolean))];
-
-  chapters.forEach(zhang=>{
-    const zhangWrong = allWrong.filter(id=>{const q=QUESTIONS.find(x=>x.id===id);return q && q.z===zhang;});
-    if(zhangWrong.length===0) return;
-
-    const hardIds = zhangWrong.filter(id=>wrongCategory(store.records[id])==='hard');
-    const doneIds = zhangWrong.filter(id=>wrongCategory(store.records[id])==='done');
-
-    // 章节折叠头（点击展开/收起整章）
-    app.innerHTML += `<div class="card" style="margin-top:14px;padding:0">
-      <div class="wrong-chapter-head" onclick="toggleChapter('${encodeURIComponent(zhang)}')">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="fold-arrow" id="chap-arrow-${encodeURIComponent(zhang)}">▸</span>
-          <span style="font-size:17px;font-weight:700;color:var(--blue)">📖 ${esc(zhang)}</span>
-          <span style="font-size:13px;color:var(--muted);font-weight:400">错题 ${zhangWrong.length} 道</span>
-        </div>
-        <div style="display:flex;gap:6px;font-size:12px">
-          <span style="color:#e53e3e">还不会 ${hardIds.length}</span>
-          <span style="color:#38a169">已会 ${doneIds.length}</span>
-        </div>
-      </div>
-      <div class="wrong-chapter-body hidden" id="chap-${encodeURIComponent(zhang)}">`;
-
-    // 该章下的 还不会 / 已会 两个小组
-    const groups = [
-      {key:'hard', title:'🔴 还不会', ids:hardIds, color:'#e53e3e', btn:'btn-primary', desc:'一直做不对，重点攻克'},
-      {key:'done', title:'🟢 已会', ids:doneIds, color:'#38a169', btn:'btn-green', desc:'以前错、现在会了，可巩固'},
-    ];
-
-    groups.forEach(g=>{
-      let list = g.ids.map(id=>({q:QUESTIONS.find(x=>x.id===id), rec:store.records[id]}));
-      list.sort((a,b)=>b.rec.wrongCount-a.rec.wrongCount);
-
-      app.innerHTML += `<div style="margin:10px;padding:10px;border-left:4px solid ${g.color};border-radius:6px;background:var(--bg-soft,#f7fafc)">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-          <div style="font-size:15px;font-weight:700">${g.title} <span style="font-size:13px;color:var(--muted);font-weight:400">${list.length} 题</span></div>
-          <button class="btn ${g.btn} btn-sm" onclick="startWrongPractice('${g.key}','${encodeURIComponent(zhang)}')">练习这组</button>
-        </div>`;
-
-      if(list.length===0){
-        app.innerHTML += `<div class="empty" style="padding:8px">暂无</div>`;
-      }else{
-        app.innerHTML += list.map(({q,rec})=>`
-          <div class="wrong-item" style="background:#fff">
-            <div class="wrong-head" onclick="toggleWrong(${q.id})">
-              <div class="qtext" style="font-size:14px">${esc(q.q)}</div>
-              <div class="qmeta">
-                <span class="tag type">${q.t}</span>
-                <span class="tag red">错 ${rec.wrongCount} 次</span>
-                <span class="tag gray" style="color:var(--muted)">点击查看答案</span>
-              </div>
-            </div>
-            <div class="wrong-detail hidden" id="wrong-${q.id}">
-              <div class="qmeta">
-                <span class="tag green">正确答案：${esc(q.a)}</span>
-              </div>
-              ${q.k?`<div class="kaodian">【考点】${esc(q.k)}</div>`:''}
-              ${q.e?`<div class="jiexi" style="font-size:13px">${esc(q.e)}</div>`:''}
-              <div class="why">
-                <span style="font-size:12px;color:var(--muted)">错误原因：</span>
-                ${['概念不理解','概念混淆','记忆错误','审题错误','选项辨析错误','答案组织不完整'].map((w,i)=>
-                  `<button class="${rec.why===w?'on':''}" onclick="event.stopPropagation();setWrongWhy(${q.id},'${w}')">${w}</button>`).join('')}
-              </div>
-              <input class="note-input" placeholder="个人备注…" value="${esc(rec.note||'')}" onchange="setNote(${q.id},this.value)">
-            </div>
-          </div>`).join('');
-      }
-      app.innerHTML += `</div>`;
-    });
-
-    app.innerHTML += `</div></div>`;
+  // 按筛选条件取题
+  let ids = allWrong.filter(id=>{
+    const q = QUESTIONS.find(x=>x.id===id);
+    if(!q) return false;
+    if(wf.zhang!=='all' && q.z!==wf.zhang) return false;
+    if(wf.cat!=='all' && wrongCategory(store.records[id])!==wf.cat) return false;
+    return true;
   });
-}
 
-function toggleChapter(zhang){
-  const key = encodeURIComponent(zhang);
-  const body = document.getElementById('chap-'+key);
-  const arrow = document.getElementById('chap-arrow-'+key);
-  body.classList.toggle('hidden');
-  arrow.textContent = body.classList.contains('hidden') ? '▸' : '▾';
+  let list = ids.map(id=>({q:QUESTIONS.find(x=>x.id===id), rec:store.records[id]}));
+  list.sort((a,b)=>b.rec.wrongCount-a.rec.wrongCount);
+
+  const hardCount = allWrong.filter(id=>wrongCategory(store.records[id])==='hard').length;
+  const doneCount = allWrong.length - hardCount;
+
+  let html = bar;
+
+  if(list.length===0){
+    html += `<div class="card"><div class="empty">该筛选下暂无错题。</div></div>`;
+  }else{
+    html += `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div style="font-size:13px;color:var(--muted)">
+          ${wf.zhang==='all'?'全部章节':esc(wf.zhang)} · 共 <b>${list.length}</b> 题
+          <span style="color:#e53e3e">还不会 ${list.filter(x=>wrongCategory(x.rec)==='hard').length}</span>
+          <span style="color:#38a169">已会 ${list.filter(x=>wrongCategory(x.rec)==='done').length}</span>
+        </div>
+        <button class="btn btn-primary btn-sm" onclick="startWrongPractice('${wf.cat==='all'?'':wf.cat}','${encodeURIComponent(wf.zhang)}')">练习当前筛选</button>
+      </div>`;
+
+    html += list.map(({q,rec})=>`
+      <div class="wrong-item" style="background:#fff">
+        <div class="wrong-head" onclick="toggleWrong(${q.id})">
+          <div class="qtext" style="font-size:14px">${esc(q.q)}</div>
+          <div class="qmeta">
+            <span class="tag type">${q.t}</span>
+            ${q.z?`<span class="tag mod">${esc(q.z)}</span>`:''}
+            <span class="tag red">错 ${rec.wrongCount} 次</span>
+            <span class="tag ${wrongCategory(rec)==='done'?'green':'gray'}" style="color:${wrongCategory(rec)==='done'?'#38a169':'var(--muted)'}">${wrongCategory(rec)==='done'?'已会':'还不会'}</span>
+            <span class="tag gray" style="color:var(--muted)">点击查看答案</span>
+          </div>
+        </div>
+        <div class="wrong-detail hidden" id="wrong-${q.id}">
+          <div class="qmeta">
+            <span class="tag green">正确答案：${esc(q.a)}</span>
+          </div>
+          ${q.k?`<div class="kaodian">【考点】${esc(q.k)}</div>`:''}
+          ${q.e?`<div class="jiexi" style="font-size:13px">${esc(q.e)}</div>`:''}
+          <div class="why">
+            <span style="font-size:12px;color:var(--muted)">错误原因：</span>
+            ${['概念不理解','概念混淆','记忆错误','审题错误','选项辨析错误','答案组织不完整'].map((w,i)=>
+              `<button class="${rec.why===w?'on':''}" onclick="event.stopPropagation();setWrongWhy(${q.id},'${w}')">${w}</button>`).join('')}
+          </div>
+          <input class="note-input" placeholder="个人备注…" value="${esc(rec.note||'')}" onchange="setNote(${q.id},this.value)">
+        </div>
+      </div>`).join('');
+
+    html += `</div>`;
+  }
+
+  app.innerHTML = html;
 }
 
 function toggleWrong(qid){
