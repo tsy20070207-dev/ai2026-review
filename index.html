@@ -112,6 +112,10 @@ textarea{width:100%;min-height:120px;border:1px solid var(--border);border-radiu
 .wrong-item .why{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .wrong-item .why button{padding:4px 10px;border-radius:14px;border:1px solid var(--border);background:#fff;font-size:12px;cursor:pointer}
 .wrong-item .why button.on{background:var(--red);color:#fff;border-color:var(--red)}
+.wrong-chapter-head{cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:8px;transition:background .12s}
+.wrong-chapter-head:hover{background:var(--bg-soft, #f7fafc)}
+.wrong-chapter-body{padding:4px 0 12px}
+.fold-arrow{display:inline-block;width:16px;text-align:center;color:var(--muted);transition:transform .15s}
 .note-input{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font-size:13px;margin-top:6px}
 /* 进度条 */
 .progress{height:8px;background:var(--border);border-radius:4px;overflow:hidden;margin:6px 0}
@@ -513,13 +517,13 @@ function startWrongPractice(cat, zhang){
 function renderWrong(app){
   const allWrong = Object.keys(store.records).filter(k=>store.records[k].wrongCount>0).map(Number);
 
-  app.innerHTML = `<div class="card"><h2>错题本</h2>
-    <div style="font-size:13px;color:var(--muted)">按<b>章节</b>分组，方便章节复习；每章再分「还不会 / 已会」两块，可分别自由练习。</div>`;
-
   if(allWrong.length===0){
     app.innerHTML = `<div class="card"><h2>错题本</h2><div class="empty">暂无错题。答错的题会自动进入这里。</div>`;
     return;
   }
+
+  app.innerHTML = `<div class="card"><h2>错题本</h2>
+    <div style="font-size:13px;color:var(--muted)">按<b>章节</b>归类，点章节展开查看该章错题；每章再分「还不会 / 已会」，题目点一下才显示答案。</div>`;
 
   // 按章节分组（按 CHAPTERS 顺序）
   const chapters = CHAPTERS.length ? CHAPTERS : [...new Set(allWrong.map(id=>{const q=QUESTIONS.find(x=>x.id===id);return q?q.z:'';}).filter(Boolean))];
@@ -531,8 +535,20 @@ function renderWrong(app){
     const hardIds = zhangWrong.filter(id=>wrongCategory(store.records[id])==='hard');
     const doneIds = zhangWrong.filter(id=>wrongCategory(store.records[id])==='done');
 
-    app.innerHTML += `<div class="card" style="margin-top:14px">
-      <h3 style="margin:0 0 4px;font-size:18px;color:var(--blue)">📖 ${esc(zhang)} <span style="font-size:13px;color:var(--muted)">错题 ${zhangWrong.length} 道</span></h3>`;
+    // 章节折叠头（点击展开/收起整章）
+    app.innerHTML += `<div class="card" style="margin-top:14px;padding:0">
+      <div class="wrong-chapter-head" onclick="toggleChapter('${encodeURIComponent(zhang)}')">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="fold-arrow" id="chap-arrow-${encodeURIComponent(zhang)}">▸</span>
+          <span style="font-size:17px;font-weight:700;color:var(--blue)">📖 ${esc(zhang)}</span>
+          <span style="font-size:13px;color:var(--muted);font-weight:400">错题 ${zhangWrong.length} 道</span>
+        </div>
+        <div style="display:flex;gap:6px;font-size:12px">
+          <span style="color:#e53e3e">还不会 ${hardIds.length}</span>
+          <span style="color:#38a169">已会 ${doneIds.length}</span>
+        </div>
+      </div>
+      <div class="wrong-chapter-body hidden" id="chap-${encodeURIComponent(zhang)}">`;
 
     // 该章下的 还不会 / 已会 两个小组
     const groups = [
@@ -544,15 +560,14 @@ function renderWrong(app){
       let list = g.ids.map(id=>({q:QUESTIONS.find(x=>x.id===id), rec:store.records[id]}));
       list.sort((a,b)=>b.rec.wrongCount-a.rec.wrongCount);
 
-      app.innerHTML += `<div style="margin-top:10px;padding:10px;border-left:4px solid ${g.color};border-radius:6px;background:var(--bg-soft,#f7fafc)">
+      app.innerHTML += `<div style="margin:10px;padding:10px;border-left:4px solid ${g.color};border-radius:6px;background:var(--bg-soft,#f7fafc)">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
           <div style="font-size:15px;font-weight:700">${g.title} <span style="font-size:13px;color:var(--muted);font-weight:400">${list.length} 题</span></div>
           <button class="btn ${g.btn} btn-sm" onclick="startWrongPractice('${g.key}','${encodeURIComponent(zhang)}')">练习这组</button>
-        </div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:8px">${g.desc}</div>`;
+        </div>`;
 
       if(list.length===0){
-        app.innerHTML += `<div class="empty" style="padding:8px">暂无</div></div>`;
+        app.innerHTML += `<div class="empty" style="padding:8px">暂无</div>`;
       }else{
         app.innerHTML += list.map(({q,rec})=>`
           <div class="wrong-item" style="background:#fff">
@@ -578,12 +593,20 @@ function renderWrong(app){
               <input class="note-input" placeholder="个人备注…" value="${esc(rec.note||'')}" onchange="setNote(${q.id},this.value)">
             </div>
           </div>`).join('');
-        app.innerHTML += `</div>`;
       }
+      app.innerHTML += `</div>`;
     });
 
-    app.innerHTML += `</div>`;
+    app.innerHTML += `</div></div>`;
   });
+}
+
+function toggleChapter(zhang){
+  const key = encodeURIComponent(zhang);
+  const body = document.getElementById('chap-'+key);
+  const arrow = document.getElementById('chap-arrow-'+key);
+  body.classList.toggle('hidden');
+  arrow.textContent = body.classList.contains('hidden') ? '▸' : '▾';
 }
 
 function toggleWrong(qid){
