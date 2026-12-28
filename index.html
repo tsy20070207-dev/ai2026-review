@@ -597,6 +597,7 @@ function renderWrong(app){
               `<button class="${rec.why===w?'on':''}" onclick="event.stopPropagation();setWrongWhy(${q.id},'${w}')">${w}</button>`).join('')}
           </div>
           <input class="note-input" placeholder="个人备注…" value="${esc(rec.note||'')}" onchange="setNote(${q.id},this.value)">
+          ${wrongCategory(rec)==='done'?`<div style="margin-top:8px"><button class="btn btn-outline btn-sm" style="color:#e53e3e;border-color:#e53e3e" onclick="markStillWrong(${q.id})">还是不会，移回「还不会」</button></div>`:''}
         </div>
       </div>`).join('');
 
@@ -621,6 +622,19 @@ function setNote(qid, note){
   const rec = getRec(qid);
   rec.note = note;
   saveStore();
+}
+function markStillWrong(qid){
+  // 「已会」里的题点「还是不会」：移回「还不会」并再记一次错
+  const rec = getRec(qid);
+  rec.level = 4;
+  rec.wrongCount = (rec.wrongCount||0)+1;
+  rec.lastReview = new Date().toISOString().slice(0,10);
+  rec.nextReview = addDays(1);
+  rec.history = rec.history || [];
+  rec.history.push({date:rec.lastReview, level:4});
+  saveStore();
+  toast('已移回「还不会」');
+  renderPage('wrong');
 }
 
 // ============ 易混辨析 ============
