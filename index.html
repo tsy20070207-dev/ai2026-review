@@ -178,7 +178,7 @@ const CHAPTERS = DATA.meta.chapters || [];
 // 学习记录：{ [qid]: {level:1-4, wrong:0, wrongCount:0, lastReview:'', nextReview:'', note:'', why:'', history:[]} }
 let store = loadStore();
 let currentFilter = { mod:'all', type:'all', keyword:'' };
-let wrongFilter = { zhang:'all', cat:'all' };  // 错题本筛选状态
+let wrongFilter = { mod:'all', cat:'all' };  // 错题本筛选状态
 let currentPractice = [];  // 当前练习队列（题目id）
 let practiceIdx = 0;
 
@@ -489,24 +489,24 @@ function reviewQueue(ids){
 function wrongCategory(rec){
   return rec.level===1 ? 'done' : 'hard';
 }
-function wrongIdsByCategory(cat, zhang){
+function wrongIdsByCategory(cat, mod){
   return Object.keys(store.records)
     .filter(k=>store.records[k].wrongCount>0)
     .map(Number)
     .filter(id=>{
       const rec = store.records[id];
       if(cat && wrongCategory(rec)!==cat) return false;
-      if(zhang){
+      if(mod){
         const q = QUESTIONS.find(x=>x.id===id);
-        if(!q || q.z!==zhang) return false;
+        if(!q || q.m!==mod) return false;
       }
       return true;
     });
 }
-function startWrongPractice(cat, zhang){
-  if(zhang) zhang = decodeURIComponent(zhang);
-  if(zhang==='all') zhang = '';  // 'all' 表示不筛章节
-  const ids = wrongIdsByCategory(cat, zhang);
+function startWrongPractice(cat, mod){
+  if(mod) mod = decodeURIComponent(mod);
+  if(mod==='all') mod = '';  // 'all' 表示不筛模块
+  const ids = wrongIdsByCategory(cat, mod);
   if(ids.length===0){ toast('该组暂无错题'); return; }
   currentPractice = ids.slice().sort(()=>Math.random()-0.5);
   practiceIdx = 0;
@@ -516,18 +516,18 @@ function renderWrong(app){
   const allWrong = Object.keys(store.records).filter(k=>store.records[k].wrongCount>0).map(Number);
   const wf = wrongFilter;
 
-  // 有错题的章节列表（按 CHAPTERS 顺序，兜底取实际出现的）
-  const chapters = CHAPTERS.length ? CHAPTERS : [...new Set(allWrong.map(id=>{const q=QUESTIONS.find(x=>x.id===id);return q?q.z:'';}).filter(Boolean))];
-  const zhangOpts = chapters.filter(z=>allWrong.some(id=>{const q=QUESTIONS.find(x=>x.id===id);return q && q.z===z;}));
+  // 有错题的模块列表（按 MODULES 顺序，兜底取实际出现的）
+  const mods = MODULES.length ? MODULES : [...new Set(allWrong.map(id=>{const q=QUESTIONS.find(x=>x.id===id);return q?q.m:'';}).filter(Boolean))];
+  const modOpts = mods.filter(m=>allWrong.some(id=>{const q=QUESTIONS.find(x=>x.id===id);return q && q.m===m;}));
 
-  // 筛选栏：章节下拉 + 分类下拉
+  // 筛选栏：模块下拉 + 分类下拉
   const bar = `
     <div class="card">
       <h2>错题本</h2>
       <div class="filter">
-        <select id="wZhang" onchange="wrongFilter.zhang=this.value;renderPage('wrong')">
-          <option value="all">全部章节</option>
-          ${zhangOpts.map(z=>`<option value="${esc(z)}" ${wf.zhang===z?'selected':''}>${esc(z)}</option>`).join('')}
+        <select id="wMod" onchange="wrongFilter.mod=this.value;renderPage('wrong')">
+          <option value="all">全部模块</option>
+          ${modOpts.map(m=>`<option value="${esc(m)}" ${wf.mod===m?'selected':''}>${esc(m)}</option>`).join('')}
         </select>
         <select id="wCat" onchange="wrongFilter.cat=this.value;renderPage('wrong')">
           <option value="all">全部（还不会 + 已会）</option>
@@ -547,7 +547,7 @@ function renderWrong(app){
   let ids = allWrong.filter(id=>{
     const q = QUESTIONS.find(x=>x.id===id);
     if(!q) return false;
-    if(wf.zhang!=='all' && q.z!==wf.zhang) return false;
+    if(wf.mod!=='all' && q.m!==wf.mod) return false;
     if(wf.cat!=='all' && wrongCategory(store.records[id])!==wf.cat) return false;
     return true;
   });
@@ -566,11 +566,11 @@ function renderWrong(app){
     html += `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <div style="font-size:13px;color:var(--muted)">
-          ${wf.zhang==='all'?'全部章节':esc(wf.zhang)} · 共 <b>${list.length}</b> 题
+          ${wf.mod==='all'?'全部模块':esc(wf.mod)} · 共 <b>${list.length}</b> 题
           <span style="color:#e53e3e">还不会 ${list.filter(x=>wrongCategory(x.rec)==='hard').length}</span>
           <span style="color:#38a169">已会 ${list.filter(x=>wrongCategory(x.rec)==='done').length}</span>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="startWrongPractice('${wf.cat==='all'?'':wf.cat}','${encodeURIComponent(wf.zhang)}')">练习当前筛选</button>
+        <button class="btn btn-primary btn-sm" onclick="startWrongPractice('${wf.cat==='all'?'':wf.cat}','${encodeURIComponent(wf.mod)}')">练习当前筛选</button>
       </div>`;
 
     html += list.map(({q,rec})=>`
@@ -579,7 +579,7 @@ function renderWrong(app){
           <div class="qtext" style="font-size:14px">${esc(q.q)}</div>
           <div class="qmeta">
             <span class="tag type">${q.t}</span>
-            ${q.z?`<span class="tag mod">${esc(q.z)}</span>`:''}
+            ${q.m?`<span class="tag mod">${esc(q.m)}</span>`:''}
             <span class="tag red">错 ${rec.wrongCount} 次</span>
             <span class="tag ${wrongCategory(rec)==='done'?'green':'gray'}" style="color:${wrongCategory(rec)==='done'?'#38a169':'var(--muted)'}">${wrongCategory(rec)==='done'?'已会':'还不会'}</span>
             <span class="tag gray" style="color:var(--muted)">点击查看答案</span>
